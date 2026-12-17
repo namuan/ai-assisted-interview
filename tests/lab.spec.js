@@ -1,0 +1,103 @@
+import { test, expect } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
+
+const button = (page, name) => page.getByRole('button', { name, exact: true })
+
+test('read the ticket, use the prompt and get the starter', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.goto('./')
+  await expect.poll(() => page.locator('.identity img').evaluate(img => img.naturalWidth)).toBeGreaterThan(0)
+  await button(page, 'Lab guide').click()
+  await expect(page.getByRole('dialog')).toContainText('mvn test')
+  await page.keyboard.press('Escape')
+  const checklist = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Review checklist' }).click()
+  const pdf = await readFile(await (await checklist).path())
+  expect(pdf.subarray(0, 4).toString()).toBe('%PDF')
+  await button(page, 'View ticket').click()
+  await expect(page.getByRole('dialog')).toContainText('POST /api/orders/{id}/cancel')
+  await page.keyboard.press('Escape')
+  await button(page, 'Copy prompt').click()
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toContain('acceptance criteria')
+  const download = page.waitForEvent('download')
+  await page.getByRole('link', { name: 'Starter repo' }).click()
+  const archive = await readFile(await (await download).path())
+  expect(archive.includes('OrderServiceTest.java')).toBeTruthy()
+  expect(archive.includes('target/')).toBeFalsy()
+})
+
+test('checkpoint through submission, review, revision and reset', async ({ page }) => {
+  await page.goto('./')
+  const answer = page.locator('main textarea').first()
+  const next = button(page, 'Complete & continue')
+  await next.click()
+  await expect(answer).toBeFocused()
+  const notes = [
+    'Cancel pending orders, validate creation and roll back both writes.',
+    'OrderController calls OrderService.cancel, findById throws from the service.',
+    'The plan needs GlobalExceptionHandler to handle conflict.',
+    '@Transactional public Order cancel(Long id)',
+    'The proxy cannot intercept the private helper called on this.'
+  ]
+  for (const [index, note] of notes.entries()) {
+    if (index === 2) await expect(page.locator('pre')).toContainText(notes[0])
+    await answer.fill(note)
+    await next.click()
+    await expect(page.locator('main textarea').first()).toHaveValue('')
+  }
+  await page.reload()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('tests')
+  await answer.fill('All five cases passed with mvn test.')
+  for (const box of await page.getByRole('checkbox').all()) await box.check()
+  await next.click()
+  const checks = page.getByRole('radio', { name: 'Yes', exact: true })
+  await expect(checks).toHaveCount(5)
+  for (const check of await checks.all()) await check.check()
+  await page.getByRole('radio', { name: 'No', exact: true }).first().check()
+  await next.click()
+  await expect(page.locator('main')).toContainText('Resolve')
+  await checks.first().check()
+  await next.click()
+  const submit = button(page, 'Submit decision log')
+  await submit.click()
+  await expect(page.getByRole('dialog')).not.toBeVisible()
+  const fields = page.locator('main textarea')
+  await expect(fields).toHaveCount(8)
+  const entries = ['Field injection', 'Hides required dependencies.', 'Catch and ignore', 'It commits a partial write.', 'New audit table', 'We already have a log.', 'I checked the API response with MockMvc.', 'It missed the proxy boundary.']
+  for (const [i, value] of entries.entries()) await fields.nth(i).fill(value)
+  await fields.nth(4).fill(entries[0])
+  await submit.click()
+  await expect(page.getByRole('alert')).toContainText('three different')
+  await fields.nth(4).fill(entries[4])
+  await submit.click()
+  await expect(page.getByText('Lab complete', { exact: true }).first()).toBeVisible()
+  const download = page.waitForEvent('download')
+  await button(page, 'Download submission').click()
+  const packet = await readFile(await (await download).path(), 'utf8')
+  for (const value of [...notes, ...entries]) expect(packet).toContain(value)
+  await page.keyboard.press('Escape')
+  await page.reload()
+  await expect(fields.last()).toHaveValue(entries.at(-1))
+  await page.getByRole('button', { name: /Read the ticket/ }).first().click()
+  await expect(answer).toHaveValue(notes[0])
+  await answer.fill('')
+  await page.reload()
+  await expect(page.getByText('0 of 8 steps')).toBeVisible()
+  await button(page, 'Reset progress').click()
+  await page.getByRole('dialog').getByText('Reset progress', { exact: true }).last().click()
+  await page.getByRole('button', { name: /Decision log/ }).click()
+  await expect(fields.last()).toHaveValue('')
+  await expect(submit).toBeDisabled()
+})
+
+test('mobile navigation and theme persist without overflow', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 })
+  await page.goto('./')
+  await button(page, 'Switch to dark mode').click()
+  await page.reload()
+  await expect(button(page, 'Switch to light mode')).toBeVisible()
+  await button(page, 'Lab steps').click()
+  await page.getByRole('button', { name: /Implement/ }).click()
+  await expect(page.getByRole('heading', { level: 1 })).toContainText('Implement')
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375)
+})

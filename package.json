@@ -1,0 +1,22 @@
+{
+  "name": "spring-interview-lab",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "npm run bundle:starter && vite",
+    "bundle:starter": "node scripts/bundle.mjs",
+    "build": "npm run bundle:starter && vite build --base=./",
+    "test": "playwright test"
+  },
+  "dependencies": {
+    "@fontsource-variable/geist": "5.3.1",
+    "@fontsource-variable/geist-mono": "5.3.1",
+    "lucide-react": "^0.577.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.65.2",
+    "vite": "^7.3.8"
+  }
+}

@@ -1,0 +1,15 @@
+PLAN.md
+.env
+.env.*
+.npmrc
+*.pem
+*.key
+*.log
+node_modules/
+dist/
+.netlify/
+public/*.zip
+starter/target/
+test-results/
+playwright-report/
+.DS_Store
